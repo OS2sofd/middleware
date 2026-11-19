@@ -1,0 +1,1 @@
+ALTER TABLE municipality ADD COLUMN use_ou_tags BOOLEAN NOT NULL DEFAULT 0;
