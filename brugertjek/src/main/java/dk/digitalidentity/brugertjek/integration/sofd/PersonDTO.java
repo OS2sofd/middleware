@@ -39,6 +39,7 @@ public class PersonDTO {
 	private LocalDate passwordExpire;
 	
 	private String kombitUuid;
+	private boolean externalUser;
 
 	public PersonDTO(String userId, Person person) {
 		this.deleted = person.isDeleted();
@@ -85,6 +86,7 @@ public class PersonDTO {
 				}
 				
 				this.kombitUuid = sofdUser.getKombitUuid();
+				this.externalUser = Boolean.TRUE.equals(sofdUser.getExternal());
 			}
 		}
 	}

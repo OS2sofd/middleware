@@ -12,6 +12,7 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Affiliation {
 	private String uuid;
+	private String master;
 	private String employeeId;
 	private boolean prime;
 	private String positionName;
@@ -19,6 +20,24 @@ public class Affiliation {
 	private String orgUnitName; // requires additional lookup, starts NULL
 	private String alternativeOrgUnitUuid;
 	private String affiliationType;
+	private String vendor;
 	private String startDate;
 	private String stopDate;
+
+	public String getAffiliationTypeText() {
+		if (affiliationType == null) {
+			return null;
+		}
+
+		switch (affiliationType) {
+			case "EMPLOYEE":
+				return "Medarbejder";
+			case "EXTERNAL":
+				return "Ekstern";
+			case "SUBSTITUTE":
+				return "Vikar";
+			default:
+				return affiliationType;
+		}
+	}
 }

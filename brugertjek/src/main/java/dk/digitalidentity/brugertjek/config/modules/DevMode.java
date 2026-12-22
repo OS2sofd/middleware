@@ -12,4 +12,5 @@ public class DevMode {
 	private boolean nexusDevMode;
 	private boolean os2faktorDevMode;
 	private boolean os2syncDevMode;
+	private boolean mitIdErhvervDevMode;
 }

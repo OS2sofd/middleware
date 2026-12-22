@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html>
+<head th:replace="~{fragments/header :: header (checkbox = true)}"></head>
+<body class="top-navigation">
+    <div id="wrapper">
+        <div id="page-wrapper" class="gray-bg">
+            <div th:replace="~{fragments/topbar :: topbar(page = 'admin.ad')}"></div>
+
+            <div class="wrapper wrapper-content">
+                <div class="row">
+                    <div class="col-md-12 col-lg-8 offset-lg-2">
+                        <div class="ibox">
+                            <div class="ibox-title">
+                                <h5><em class="fa fa-sitemap fa-lg"></em> &nbsp; AD Konfiguration</h5>
+                            </div>
+
+                            <div class="ibox-content" style="min-height:200px">
+                                <form id="directoryConfigurationForm" method="POST" th:action="@{/admin/ad}" th:object="${form}">
+                                    <div class="form-group row">
+                                        <label class="col-sm-4 col-form-label" for="filterEnabled">
+                                            Begræns hvilke felter fra AD der skal vises
+                                        </label>
+                                        <div class="col-sm-8">
+                                            <label><input id="filterEnabled" th:field="*{filterEnabled}" type="checkbox" class="i-checks"></label>
+                                        </div>
+                                    </div>
+
+                                    <div id="attributeSection" class="form-group row" th:style="*{filterEnabled} ? '' : 'display: none;'">
+                                        <label class="col-sm-4 col-form-label">
+                                            Felter der vises
+                                        </label>
+                                        <div class="col-sm-8">
+                                            <p class="text-muted">
+                                                Indtast navnet på hver AD attribut der skal vises, f.eks. <em>sAMAccountName</em> eller <em>mail</em>.
+                                                Der tilføjes automatisk en ny tom linje, og en linje fjernes hvis feltet tømmes.
+                                            </p>
+
+                                            <div id="attributeList">
+                                                <div class="attribute-row mb-2" th:each="field : *{visibleFields}">
+                                                    <input type="text" class="form-control attribute-input" name="visibleFields" maxlength="255" th:value="${field}" placeholder="Attributnavn" />
+                                                </div>
+                                                <div class="attribute-row mb-2">
+                                                    <input type="text" class="form-control attribute-input" name="visibleFields" maxlength="255" placeholder="Attributnavn" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group row">
+                                        <div class="col-sm-12 text-center">
+                                            <button class="btn btn-primary btn-block" type="submit">Gem</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div th:replace="~{fragments/footer :: footer}"></div>
+    <div th:replace="~{fragments/footer :: scripts (checkbox = true)}"></div>
+
+    <script th:inline="javascript">
+        /*<![CDATA[*/
+        var saved = /*[[${saved == true}]]*/ false;
+
+        $(document).ready(function () {
+            if (saved) {
+                toastr.success("Konfigurationen er gemt");
+            }
+
+            // iCheck replaces the checkbox, so listen for its event rather than the native change event
+            $('#filterEnabled').on('ifChanged', function () {
+                $('#attributeSection').toggle(this.checked);
+            });
+
+            var fieldList = $('#attributeList');
+
+            // typing in the last row adds a new empty row below it
+            fieldList.on('input', '.attribute-input', function () {
+                var row = $(this).closest('.attribute-row');
+                if (row.is(':last-child') && $(this).val().trim() !== '') {
+                    var newRow = row.clone();
+                    newRow.find('.attribute-input').val('');
+                    fieldList.append(newRow);
+                }
+            });
+
+            // blanking a row removes it, except the trailing empty row
+            fieldList.on('change', '.attribute-input', function () {
+                var row = $(this).closest('.attribute-row');
+                if ($(this).val().trim() === '' && !row.is(':last-child')) {
+                    row.remove();
+                }
+            });
+
+            // pressing enter moves to the next row instead of submitting the form
+            fieldList.on('keydown', '.attribute-input', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    $(this).closest('.attribute-row').next().find('.attribute-input').focus();
+                }
+            });
+        });
+        /*]]>*/
+    </script>
+</body>
+</html>

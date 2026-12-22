@@ -82,6 +82,12 @@
                         <input class="form-control" type="text" readonly="readonly" th:value="*{passwordExpire}"/>
                     </div>
                 </div>
+                <div class="form-group row">
+                    <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">Ekstern AD konto</label>
+                    <div class="col-sm-8 col-md-8 col-lg-9">
+                        <input class="form-control" type="text" readonly="readonly" th:value="*{externalUser} ? 'Ja' : 'Nej'"/>
+                    </div>
+                </div>
 				<div class="form-group row">
 				    <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">Tilhørsforhold</label>
 				    <div class="col-sm-8 col-md-8 col-lg-9">
@@ -89,7 +95,10 @@
 				          <thead>
 				            <tr>
 				              <th>Titel</th>
+				              <th>Kildesystem</th>
 				              <th>Enheds UUID</th>
+				              <th>Tilhørsforholdstype</th>
+				              <th>Leverandør</th>
 				              <th>Start dato</th>
 				              <th>Slut dato</th>
 				            </tr>
@@ -100,8 +109,11 @@
                                 <th:block th:text="${affiliation.positionName}"></th:block>
 								<label th:if="${affiliation.prime}" class="label label-primary">Primær</label>
 							  </td>
+				              <td th:text="${affiliation.master}"></td>
 				              <td th:if="${affiliation.orgUnitName != null}" th:text="${affiliation.orgUnitName}"></td>
 							  <td th:if="${affiliation.orgUnitName == null}" th:text="${affiliation.orgUnitUuid}"></td>
+				              <td th:text="${affiliation.affiliationTypeText}"></td>
+				              <td th:text="${affiliation.vendor}"></td>
 				              <td th:text="${affiliation.startDate}"></td>
 				              <td th:text="${affiliation.stopDate}"></td>
 				            </tr>

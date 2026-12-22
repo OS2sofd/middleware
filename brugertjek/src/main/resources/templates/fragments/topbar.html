@@ -15,8 +15,12 @@
                         <a role="button" th:href="@{/validate}">Brugerkontrol</a>
                     </li>
 
-                    <li sec:authorize="hasRole('ROLE_ADMINISTRATOR')" th:class="${page != null and #strings.startsWith(page, 'admin.')} ? 'active' : ''">
+                    <li sec:authorize="hasRole('ROLE_ADMINISTRATOR')" th:class="${page != null and #strings.startsWith(page, 'admin.') and page != 'admin.ad'} ? 'active' : ''">
                         <a role="button" th:href="@{/admin}">Konfiguration</a>
+                    </li>
+
+                    <li th:if="${@securityUtil.isAdConfigurationAllowed()}" th:class="${page == 'admin.ad'} ? 'active' : ''">
+                        <a role="button" th:href="@{/admin/ad}">AD Konfiguration</a>
                     </li>
                 </ul>
                 

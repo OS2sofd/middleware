@@ -36,6 +36,8 @@ public class ValidationController {
 		session.removeAttribute(Constants.KOMBIT_UUID);
 		session.removeAttribute(Constants.USER_ID);
 		session.removeAttribute(Constants.UPN);
+		session.removeAttribute(Constants.CPR);
+		session.removeAttribute(Constants.EMAIL);
 
 		if (securityUtil.isSupporter()) {
 			if (StringUtils.hasText(userId)) {
@@ -66,6 +68,7 @@ public class ValidationController {
 		model.addAttribute("rcEnabled", configuration.getDevMode().isRcDevMode() || municipality.isRolecatalogEnabled());
 		model.addAttribute("os2faktorEnabled", configuration.getDevMode().isOs2faktorDevMode() || municipality.isOS2faktorEnabled());
 		model.addAttribute("entraEnabled", municipality.isEntraEnabled());
+		model.addAttribute("mitIdErhvervEnabled", configuration.getDevMode().isMitIdErhvervDevMode() || municipality.isNemloginEnabled());
 
 		return "validation";
 	}

@@ -74,6 +74,18 @@ public class OS2sofdValidationController {
 			if (user != null) {
 				session.setAttribute(Constants.KOMBIT_UUID, user.getKombitUuid());
 			}
+
+			// the MitID Erhverv lookup is based on CPR, with email as fallback search criteria
+			if (StringUtils.hasText(person.getCpr())) {
+				session.setAttribute(Constants.CPR, person.getCpr());
+			}
+
+			// in OS2sofd the email address is the userId of the EXCHANGE user, prefer the prime one
+			person.getUsers().stream()
+				.filter(u -> Objects.equals(u.getUserType(), "EXCHANGE") && StringUtils.hasText(u.getUserId()))
+				.sorted((a, b) -> Boolean.compare(b.isPrime(), a.isPrime()))
+				.findFirst()
+				.ifPresent(u -> session.setAttribute(Constants.EMAIL, u.getUserId()));
 		}
 		else {
 			// make UI happy

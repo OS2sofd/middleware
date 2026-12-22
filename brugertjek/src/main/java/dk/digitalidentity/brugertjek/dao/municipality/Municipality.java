@@ -1,12 +1,20 @@
 package dk.digitalidentity.brugertjek.dao.municipality;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.springframework.util.StringUtils;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Transient;
 import lombok.Getter;
 import lombok.Setter;
@@ -59,6 +67,17 @@ public class Municipality {
 	@Column(name = "ad_v3")
 	private boolean adV3;
 
+	// when enabled, only the AD attributes listed in adVisibleFields are shown on the AD result page
+	@Column
+	private boolean adFieldFilterEnabled;
+
+	// loaded eagerly, as municipalities are cached outside of any open session
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "municipality_ad_field", joinColumns = @JoinColumn(name = "municipality_id"))
+	@OrderColumn(name = "sort_order")
+	@Column(name = "field_name")
+	private List<String> adVisibleFields = new ArrayList<>();
+
 	@Column
 	private boolean allowUserLogin;
 
@@ -73,6 +92,18 @@ public class Municipality {
 
 	@Column
 	private String entraClientSecret;
+
+	// keystore (PKCS12) used for mTLS against the NemLog-in IdM API (MitID Erhverv)
+	@Column
+	private String nemloginKeystorePath;
+
+	@Column
+	private String nemloginKeystorePassword;
+
+	@Transient
+	public boolean isNemloginEnabled() {
+		return StringUtils.hasText(nemloginKeystorePath) && StringUtils.hasText(nemloginKeystorePassword);
+	}
 
 	@Transient
 	public boolean isEntraEnabled() {

@@ -22,4 +22,5 @@ public class SofdUser {
 	private String title;
 	private String accountExpireDate;
 	private String passwordExpireDate;
+	private Boolean external;
 }

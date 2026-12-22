@@ -11,6 +11,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 import dk.digitalidentity.brugertjek.dao.municipality.Municipality;
+import dk.digitalidentity.brugertjek.dao.municipality.MunicipalityService;
 import dk.digitalidentity.brugertjek.util.Constants;
 import dk.digitalidentity.samlmodule.model.SamlGrantedAuthority;
 import dk.digitalidentity.samlmodule.model.TokenUser;
@@ -22,9 +23,21 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @RequiredArgsConstructor
 public class SecurityUtil {
+	private final MunicipalityService municipalityService;
 
 	public boolean isAdmin() {
 		return hasRole(Constants.ROLE_ADMINISTRATOR);
+	}
+
+	// the AD configuration page is only relevant for admins in municipalities that have AD lookup enabled
+	public boolean isAdConfigurationAllowed() {
+		if (!isAdmin()) {
+			return false;
+		}
+
+		Municipality municipality = municipalityService.findByCvr(getCvr());
+
+		return municipality != null && municipality.isAdEnabled();
 	}
 
 	public boolean isCprAccess() {

@@ -8,7 +8,7 @@
 
             <div class="wrapper wrapper-content">
 				
-				<a th:href="@{/supporter}" class="btn btn-primary pull-left" style="position: absolute;" sec:authorize="hasRole('ROLE_ADMINISTRATOR') or hasRole('ROLE_SUPPORTER')">
+				<a th:href="@{/supporter}" class="btn btn-primary pull-left" style="position: absolute;" sec:authorize="hasRole('ROLE_SUPPORTER')">
 					<em class="fa fa-arrow-left mr-2"></em>
 					Søg igen
 				</a>
@@ -65,6 +65,11 @@
                                         <li th:if="${os2faktorEnabled}">
                                         	<a class="nav-link" id="skeleton-tab-os2faktor" role="tab" style="color: lightgrey;">
                                         		<i class="fa fa-spinner fa-spin"></i> OS2faktor
+                                        	</a>
+                                        </li>
+                                        <li th:if="${mitIdErhvervEnabled}">
+                                        	<a class="nav-link" id="skeleton-tab-mitiderhverv" role="tab" style="color: lightgrey;">
+                                        		<i class="fa fa-spinner fa-spin"></i> MitID Erhverv
                                         	</a>
                                         </li>
                                         <li th:if="${entraEnabled}">
@@ -156,6 +161,7 @@
     	var rcEnabled = [[${rcEnabled}]];
     	var os2faktorEnabled = [[${os2faktorEnabled}]];
     	var entraEnabled = [[${entraEnabled}]];
+    	var mitIdErhvervEnabled = [[${mitIdErhvervEnabled}]];
     	
     	var findUserIdFirst = [[${findUserIdFirst}]];
 	+]*/
@@ -169,6 +175,11 @@
                         mapStatusToIcon(status, 'os2sync');
                     });
 
+	            	// MitID Erhverv is looked up by CPR, which the OS2sofd lookup finds
+	            	if (mitIdErhvervEnabled) {
+	            		runMitIDErhverv();
+	            	}
+
 	            	// when performing a user-self-lookup, we need to get the userId before we do anything else 
 	            	if (findUserIdFirst) {
 	            		validateTheRest();
@@ -181,6 +192,11 @@
 
         	if (!findUserIdFirst) {
 				validateTheRest();
+        	}
+
+        	// without OS2sofd there is no CPR, so the lookup will only report that
+        	if (mitIdErhvervEnabled && !sofdEnabled) {
+        		runMitIDErhverv();
         	}
         });
     
@@ -291,6 +307,41 @@
             });
         }
         
+        function runMitIDErhverv() {
+            validateMitIDErhverv().then(() => {
+                const status = $('#mitiderhvervResult').data('result');
+                mapStatusToIcon(status, 'mitiderhverv');
+            });
+        }
+
+        function validateMitIDErhverv() {
+            return new Promise((resolve) => {
+                setTimeout(() => {
+                    createTab('mitiderhverv', "MitID Erhverv", false, () => {
+
+                        $('#validation-results').getThen('/validate/mitiderhverv').then((htmlContent) => {
+                            // Remove skeleton tab
+                            $('#skeleton-tab-mitiderhverv').replaceWith($('#nav-mitiderhverv-tab'));
+                            $('#nav-mitiderhverv-tab').show();
+
+                            $('#validation-results').append($(htmlContent).find('.validation-status'));
+                            $('#nav-mitiderhverv').html($(htmlContent).find('.validation-data'));
+
+                            // Remove loading spinner
+                            $('#nav-mitiderhverv-tab > em.loading').remove();
+
+                            // If the loaded tab is the current tab then reload it
+                            if ($("#tab-list a.active").attr('id') == 'nav-mitiderhverv-tab') {
+                                $('#nav-mitiderhverv-tab').tab('show');
+                                $('#nav-mitiderhverv').addClass("active show");
+                            }
+                            resolve()
+                        });
+                    });
+                }, 1);
+            });
+        }
+
         function validateOS2Sync() {
             return new Promise((resolve) => {
                 setTimeout(() => {

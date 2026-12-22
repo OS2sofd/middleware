@@ -1,0 +1,98 @@
+<div th:fragment="result">
+    <div class="validation-status" id="mitiderhvervValidationStatus">
+        <div th:each="validation : ${validations}" th:class="'alert ' + 'alert-' + ${validation.status} " role="alert">
+            <div id="mitiderhvervResult" th:data-result="${validation.status}">
+                <span th:text="${validation.name}"></span>
+                <span th:text="${validation.message}" style="white-space: pre-line"></span>
+            </div>
+        </div>
+    </div>
+    <div class="validation-data">
+        <div class="panel-body">
+            <p th:if="${#lists.isEmpty(accounts)}" class="text-muted">Ingen MitID Erhverv konti fundet.</p>
+
+            <div th:each="account : ${accounts}" class="mitid-account card mb-4">
+                <div class="card-header">
+                    <strong th:text="${account.name}"></strong>
+                    <span th:text="${account.statusText}" th:class="'badge float-right ' + (${account.active} ? 'badge-primary' : 'badge-warning')"></span>
+                </div>
+                <div class="card-body form-horizontal">
+                    <div class="form-group row">
+                        <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">UUID</label>
+                        <div class="col-sm-8 col-md-8 col-lg-9">
+                            <input class="form-control" type="text" readonly="readonly" th:value="${account.uuid}"/>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">RID</label>
+                        <div class="col-sm-8 col-md-8 col-lg-9">
+                            <input class="form-control" type="text" readonly="readonly" th:value="${account.rid}"/>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">Status</label>
+                        <div class="col-sm-8 col-md-8 col-lg-9">
+                            <input class="form-control" type="text" readonly="readonly" th:value="${account.statusText}"/>
+                        </div>
+                    </div>
+                    <div class="form-group row">
+                        <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">E-mail</label>
+                        <div class="col-sm-8 col-md-8 col-lg-9">
+                            <input class="form-control" type="text" readonly="readonly" th:value="${account.email}"/>
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">Loginmidler</label>
+                        <div class="col-sm-8 col-md-8 col-lg-9">
+                            <p th:if="${account.credentials == null}" class="text-danger mt-2">Loginmidler kunne ikke hentes</p>
+                            <p th:if="${account.credentials != null and #lists.isEmpty(account.credentials)}" class="text-muted mt-2">Ingen loginmidler</p>
+                            <table th:if="${account.credentials != null and !#lists.isEmpty(account.credentials)}" class="table table-bordered table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                        <th>ID</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="credential : ${account.credentials}">
+                                        <td th:text="${credential.typeText}"></td>
+                                        <td th:text="${credential.statusText}"></td>
+                                        <td th:text="${credential.id}"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
+                        <label class="col-sm-4 col-md-4 col-lg-3 col-form-label">Tildelte roller</label>
+                        <div class="col-sm-8 col-md-8 col-lg-9">
+                            <p th:if="${account.roles == null}" class="text-danger mt-2">Roller kunne ikke hentes</p>
+                            <p th:if="${account.roles != null and #lists.isEmpty(account.roles)}" class="text-muted mt-2">Ingen roller</p>
+                            <table th:if="${account.roles != null and !#lists.isEmpty(account.roles)}" class="table table-bordered table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Rolle</th>
+                                        <th>Afgrænsning</th>
+                                        <th>Fra</th>
+                                        <th>Til</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="role : ${account.roles}">
+                                        <td th:text="${role.name}" th:title="${role.description}"></td>
+                                        <td th:text="${role.scope != null} ? ${role.scope.type + ': ' + role.scope.value} : ''"></td>
+                                        <td th:text="${role.from}"></td>
+                                        <td th:text="${role.to}"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
