@@ -1,0 +1,1 @@
+ALTER TABLE user ADD COLUMN failure_message TEXT NULL;

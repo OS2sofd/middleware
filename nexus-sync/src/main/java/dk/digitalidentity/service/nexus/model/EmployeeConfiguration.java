@@ -1,6 +1,10 @@
 package dk.digitalidentity.service.nexus.model;
 
+import java.util.Map;
+import java.util.Optional;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import lombok.Getter;
@@ -47,4 +51,15 @@ public class EmployeeConfiguration {
     private JsonNode eventPlaningConfiguration;
     private JsonNode sidConfigurationResource;
     private JsonNode patientBlackList;
+    
+    @JsonProperty("_links")
+    private Map<String, Link> links = Map.of();
+    
+    public Optional<String> linkHref(String rel) {
+        return Optional.ofNullable(links.get(rel)).map(Link::href);
+    }
+
+    public Optional<String> updateHref() {
+        return linkHref("update");
+    }
 }

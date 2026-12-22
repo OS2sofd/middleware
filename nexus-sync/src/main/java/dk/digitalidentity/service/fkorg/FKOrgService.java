@@ -18,7 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class FKOrgService {
 	// TODO: move into configuration to make it easier to use while developing
-	private String url = "http://os2sync.digital-identity.dk";
+	private String url = "http://os2sync.internal-dns.dk";
 	private int errorCounter = 0;
 
 	@Autowired

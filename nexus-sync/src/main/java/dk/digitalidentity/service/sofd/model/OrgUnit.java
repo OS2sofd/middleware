@@ -1,11 +1,12 @@
 package dk.digitalidentity.service.sofd.model;
 
+import java.util.Set;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-
-import java.util.Set;
 
 @Getter
 @Setter
@@ -21,4 +22,5 @@ public class OrgUnit {
 	private Long ean;
 	private Long pnr;
 	private Set<OrgUnitPost> postAddresses;
+    private Set<OrgUnitTag> tags;
 }

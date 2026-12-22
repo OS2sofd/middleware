@@ -47,6 +47,7 @@
 											<input id="email" th:field="*{missingVendorsMail}" class="form-control">
 										</div>
 									</div>
+
 									<div class="row mt-3">
 										<label for="createFailedEmail" class="col-lg-2 col-form-label">
 											<span>Mail til Nexus brugeroprettelser der er fejlet</span>
@@ -55,6 +56,7 @@
 											<input id="createFailedEmail" th:field="*{createFailedEmail}" class="form-control">
 										</div>
 									</div>
+									
 									<div class="row mt-3">
 										<label for="inactivationJobEnabled" class="col-lg-2 col-form-label">
 											<span>Spær inaktive AD konti i Nexus</span>
@@ -62,6 +64,28 @@
 										<div class="col-lg-10">
 											<input id="inactivationJobEnabled" th:field="*{inactivationJobEnabled}" type="checkbox" class="i-checks" alt="checkbox">
 										</div>
+									</div>
+
+									<div id="inactiveBlock" style="display: none;">
+									<div class="row mt-3">
+										<label for="inactivationJobTagFilterEnabled" class="col-lg-2 col-form-label">
+											<span>Anvend tag-filter fra OS2sofd</span>
+											<em class="fa fa-question-circle" style="cursor:pointer" data-toggle="popover" data-placement="right" data-content="Hvis denne funktion aktiveres, så spærres ALLE brugere i Nexus, som ikke har et aktivt tilhørsforhold til en enhed med det angive TAG på sig" data-original-title="" title="">
+											</em>
+										</label>
+										<div class="col-lg-10">
+											<input id="inactivationJobTagFilterEnabled" th:field="*{inactivationJobTagFilterEnabled}" type="checkbox" class="i-checks" alt="checkbox">
+										</div>
+									</div>
+
+									<div class="row mt-3" id="sofdTagBlock" style="display: none;">
+										<label for="inactivationJobTagFilter" class="col-lg-2 col-form-label">
+											<span>Tag-værdi fra OS2sofd</span>
+										</label>
+										<div class="col-lg-10">
+											<input id="inactivationJobTagFilter" th:field="*{inactivationJobTagFilter}" class="form-control">
+										</div>
+									</div>
 									</div>
 
 									<div class="row mt-3">
@@ -459,6 +483,39 @@
 				}
 			});
 
+			// listener
+			$('#inactivationJobTagFilterEnabled').on('ifChanged', function (event) {
+				if (this.checked) {
+					$("#sofdTagBlock").show();
+					
+					swal({
+						html: true,
+						title : 'Advarsel',
+						text : 'Hvis denne funktion aktiveres, så spærres alle konti i Nexus, hvor der ikke findes et tilhørsforhold til en enhed med det nedenstående angivne tag',
+						type : "warning",
+						showCancelButton : false,
+						confirmButtonColor : "#DD6B55",
+						confirmButtonText : 'OK',
+						closeOnConfirm : true
+					},
+					function (isConfirm) {
+						;
+					});
+				}
+				else {
+					$("#sofdTagBlock").hide();
+				}
+			});
+
+			$('#inactivationJobEnabled').on('ifChanged', function (event) {
+				if (this.checked) {
+					$("#inactiveBlock").show();
+				}
+				else {
+					$("#inactiveBlock").hide();
+				}
+			});
+
 			// initial
 			if ($("#fmkRolesFetchFrom").val() == "FROM_ROLECATALOG") {
 					$("#updateFMKRole").val("UPDATE");
@@ -466,7 +523,16 @@
 				} else {
 					$("#updateFMKRole").prop("disabled", false);
 				}
-		});
+			});
+			
+			// initial
+			if ($('#inactivationJobTagFilterEnabled').is(':checked')) {
+				$("#sofdTagBlock").show();
+			}
+			
+			if ($('#inactivationJobEnabled').is(':checked')) {
+				$("#inactiveBlock").show();
+			}
 
 		/*]]>*/
 	</script>

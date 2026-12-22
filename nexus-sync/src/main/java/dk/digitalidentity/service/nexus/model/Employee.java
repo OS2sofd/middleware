@@ -1,6 +1,7 @@
 package dk.digitalidentity.service.nexus.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -25,13 +26,13 @@ public class Employee {
     private String unitName;            // Enhed            -  stillingsteksten på det primære tilhørsforhold i SOFD
     private ActiveDirectoryConfiguration activeDirectoryConfiguration;  // UPN, opdateres med UPN fra den primære AD konto i SOFD (kræver at UPN læses ind i SOFD, hvilket er en ny ting)
     private String identityId;										    // KMD Identity ID         - konfigurabelt om det sættes (if set, it will be set with UPN)
+    private String firstName;           // Fornavn
+    private String middleName;          // Mellemnavn
+    private String lastName;            // Efternavn
 
     // sættes kun ved oprettelse
     private String homeTelephone;       // Telefon (hjem)   -  primært telefonnummer fra SOFD
     private String mobileTelephone;     // Telefon (mobil)  -  primært telefonnummer fra SOFD
-    private String firstName;           // Fornavn
-    private String middleName;          // Mellemnavn
-    private String lastName;            // Efternavn
     private String fullName;            //
     private String primaryEmailAddress; // ???              - primær email adresse fra SOFD
     private String departmentName;      // Afdeling         - hardkodet værdi, opsat i kommunens konfiguration af Digital Identity 
@@ -44,4 +45,6 @@ public class Employee {
     private String workTelephone;
     private String secondaryEmailAddres;
     private User user;
+    
+    private JsonNode sidConfiguration;
 }

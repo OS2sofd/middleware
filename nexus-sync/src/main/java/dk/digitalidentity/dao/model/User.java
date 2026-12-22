@@ -44,6 +44,8 @@ public class User {
 	@Column
 	@Enumerated(EnumType.STRING)
 	private FailureReason failureReason;
+	
+	private String failureMessage;
 
 	@Column
 	private LocalDateTime created;

@@ -151,5 +151,11 @@ public class MunicipalitySettings {
 	
     @Column
     private boolean setKmdIdentity;
+    
+    @Column
+    private boolean inactivationJobTagFilterEnabled;
+    
+    @Column
+    private String inactivationJobTagFilter;
 
 }

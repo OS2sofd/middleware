@@ -40,6 +40,7 @@ import dk.digitalidentity.service.MunicipalitySettingsService;
 import dk.digitalidentity.service.NexusSofdPositionMappingService;
 import dk.digitalidentity.service.UserService;
 import dk.digitalidentity.service.fkorg.FKOrgService;
+import dk.digitalidentity.service.nexus.NexusStub.CreateEmployeeFromStsProtoTypeResponse;
 import dk.digitalidentity.service.nexus.NexusStub.EmployeeWrapper;
 import dk.digitalidentity.service.nexus.NexusStub.UpdateResult;
 import dk.digitalidentity.service.nexus.model.ActiveDirectoryConfiguration;
@@ -171,9 +172,10 @@ public class NexusService {
 	            User dbUser = users.stream().filter(u -> u.getUserId().equals(userId)).findFirst().orElse(null);
 	            if (dbUser != null) {
 	                boolean changes = false;
-
+	                
 	                // compute which OUs are assigned
                     Set<Long> shouldBeInOUIds = getDefaultAndAffiliationOuAssignments(municipality, dbUser);
+
                     Set<Long> rcAssignmentNexusIds = assignments.stream().map(a -> Long.parseLong(a.roleIdentifier().replace(USER_ROLE_IDENTIFIER_PREFIX, ""))).collect(Collectors.toSet());
                     shouldBeInOUIds.addAll(rcAssignmentNexusIds);
 
@@ -459,7 +461,7 @@ public class NexusService {
 	}
 
 	public enum CreateEmployeeStatus { CREATED, CREATED_WITHOUT_CPR, EXISTED_TOOK_CONTROL, EXISTED_FAILED, TEMPORARY_ERROR, PERMANENT_ERROR, BAD_DATA }
-    public record CreateEmployeeWrapper(CreateEmployeeStatus status, long employeeId) { };
+    public record CreateEmployeeWrapper(CreateEmployeeStatus status, String message, long employeeId) { };
     
 	public CreateEmployeeWrapper createEmployee(Person person, SofdUser user, String kombitUuid, Municipality municipality, List<OrgUnit> ous, List<ProfessionalJob> professionalJobs, List<OU> flatNexusOUs, List<DefaultOrganizationSupplier> defaultOrganizationSuppliers, MunicipalitySettings municipalitySettings) throws JsonProcessingException {
     	log.info(municipality.getName() + " : Creating employee " + user.getUserId() + " / " + kombitUuid);
@@ -467,36 +469,36 @@ public class NexusService {
         Affiliation primeAffiliation = person.getAffiliations().stream().filter(a -> a.isPrime()).findFirst().orElse(null);
         if (primeAffiliation == null) {
             log.warn(municipality.getName() + " : PrimeAffiliation is null for " + user.getUserId() + " / " + kombitUuid);
-            return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, 0);
+            return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, null, 0);
         }
 
         OrgUnit primeAffiliationOrgUnit = ous.stream().filter(o -> o.getUuid().equals(primeAffiliation.getCalculatedOrgUnitUuid())).findFirst().orElse(null);
         if (primeAffiliationOrgUnit == null) {
             log.warn(municipality.getName() + " : PrimeAffiliationOrgUnit is null for " + user.getUserId() + " / " + kombitUuid);
-            return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, 0);
+            return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, null, 0);
         }
 
         // start by checking manually if the user already exists (getEmployeePrototype does not check for this... sigh)
         Employee existingEmployee = nexusStub.getEmployeeByUuid(municipality, kombitUuid, user.getUserId());
         if (existingEmployee != null) {
         	log.info(municipality.getName() + " : took control of existing user in Nexus " + user.getUserId() + " / " + existingEmployee.getId());
-			return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_TOOK_CONTROL, existingEmployee.getId());
+			return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_TOOK_CONTROL, null, existingEmployee.getId());
         }
 
         EmployeeWrapper prototypeWrapper = nexusStub.getEmployeePrototype(municipality, kombitUuid);
         switch (prototypeWrapper.status()) {
 	        case FAILED:
 	        	// failure, try again later
-	        	return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, 0);
+	        	return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, null, 0);
 	        case TECHNICAL_ERROR:
-	        	return new CreateEmployeeWrapper(CreateEmployeeStatus.PERMANENT_ERROR, 0);
+	        	return new CreateEmployeeWrapper(CreateEmployeeStatus.PERMANENT_ERROR, prototypeWrapper.message(), 0);
 	        case OTHER_WITH_SAME_CPR_EXISTS:
 	        	if (prototypeWrapper.existingEmployeeId() > 0) {
 
 	        		// if the existing user has the same UUID, just perform an update and then return the ID as a successful create ;)
 	        		EmployeeConfiguration employeeConfiguration = nexusStub.getEmployeeConfiguration(prototypeWrapper.existingEmployeeId(), municipality);
 	        		if (employeeConfiguration != null && Objects.equals(kombitUuid, employeeConfiguration.getStsSn())) {
-	        			return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_TOOK_CONTROL, prototypeWrapper.existingEmployeeId());
+	        			return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_TOOK_CONTROL, null, prototypeWrapper.existingEmployeeId());
 	        		}
 	        		
 		        	log.warn(municipality.getName() + " : Unable to create employee (another has same CPR but different UUID = " + employeeConfiguration.getStsSn() + ") than " + user.getUserId() + " / " + kombitUuid);
@@ -505,7 +507,7 @@ public class NexusService {
 		        	log.warn(municipality.getName() + " : Unable to create employee (data conflict - perhaps duplicate UnikID) for " + user.getUserId() + " / " + kombitUuid);
 	        	}
 	        	
-	        	return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_FAILED, 0);
+	        	return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_FAILED, prototypeWrapper.message(), 0);
 	        case OK:
 	        	break;
         }
@@ -518,28 +520,23 @@ public class NexusService {
         String endpoint = href.substring(index + 3);
         var url = municipality.getNexusBaseUrl() + endpoint;
         
-        String response = nexusStub.createEmployeeFromStsPrototype(municipality, url, prototype, person, kombitUuid);
-        if (response == null) {
-        	// failure during create, try again later
-        	return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, 0);
-        }
-        else if (response.length() == 1) {
-        	if ("0".equals(response)) {
-        		return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_FAILED, 0);
+        CreateEmployeeFromStsProtoTypeResponse response = nexusStub.createEmployeeFromStsPrototype(municipality, url, prototype, person, kombitUuid);
+        if (!response.success()) {
+        	if (response.errorCode() == 0L) {
+        		return new CreateEmployeeWrapper(CreateEmployeeStatus.EXISTED_FAILED, response.response(), 0);
         	}
-        	else if ("1".equals(response)) {
-        		return new CreateEmployeeWrapper(CreateEmployeeStatus.BAD_DATA, 0);
+        	else if (response.errorCode() == 1L) {
+        		return new CreateEmployeeWrapper(CreateEmployeeStatus.BAD_DATA, response.response(), 0);
         	}
-        	else {
-        		log.error("Unknown response value: " + response);
-        		return new CreateEmployeeWrapper(CreateEmployeeStatus.PERMANENT_ERROR, 0);
+        	else { // timeout
+        		return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, null, 0);
         	}
         }
 
-        var employee = mapper.readValue(response, Employee.class);
+        Employee employee = mapper.readValue(response.response(), Employee.class);
         if (employee == null) {
             log.error(municipality.getName() + " : Failed to parse created nexus employee " + user.getUserId() + " / " + kombitUuid + " - response payload: " + response);
-            return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, 0);
+            return new CreateEmployeeWrapper(CreateEmployeeStatus.TEMPORARY_ERROR, "Svar fra KMD Nexus kan ikke fortolkes: " + response.response(), 0);
         }
 
         // handle preferences
@@ -648,13 +645,13 @@ public class NexusService {
 			if (nexusStub.updateEmployeeConfiguration(employeeConfiguration, municipality) != UpdateResult.OK) {
                 log.warn(municipality.getName() + " : Could not update employee configuration after creating Nexus employee for sofd person with uuid " + kombitUuid + " and user with userId " + user.getUserId());
                 
-                return new CreateEmployeeWrapper(CreateEmployeeStatus.CREATED_WITHOUT_CPR, employee.getId());
+                return new CreateEmployeeWrapper(CreateEmployeeStatus.CREATED_WITHOUT_CPR, null, employee.getId());
             }
         }
 
         log.info(municipality.getName() + " : Created employee " + user.getUserId() + " / " + kombitUuid);
 
-        return new CreateEmployeeWrapper(CreateEmployeeStatus.CREATED, employee.getId());
+        return new CreateEmployeeWrapper(CreateEmployeeStatus.CREATED, null, employee.getId());
     }
 
 	private boolean setNationalRole(Municipality municipality, EmployeeConfiguration employeeConfiguration, boolean checkForUpdate, String nationalRole) {
@@ -895,6 +892,7 @@ public class NexusService {
 		            			// weird combo - it failed, but not fully
 		            			created.setFailedToCreate(true);
 		            			created.setFailureReason(FailureReason.OTHER_USER_WITH_SAME_CPR);
+		            			created.setFailureMessage(resultWrapper.message());
 		            			createdUsers.add(created);
 		            			break;
 		            		}
@@ -911,6 +909,7 @@ public class NexusService {
 		            			failedUsers = true;
 		            			failedUserEmail.append("<li>" + userId + "</li>");
 		    	                User created = storeFailedUser(municipality, sofdPerson, userId, kombitUuid, FailureReason.OTHER_USER_WITH_SAME_CPR);
+		    	                created.setFailureMessage(resultWrapper.message());
 		    	                createdUsers.add(created);
 		    	                break;
 		            		}
@@ -918,12 +917,14 @@ public class NexusService {
 		            			failedUsers = true;
 		            			failedUserEmail.append("<li>" + userId + " (dårlige data i FK Organisation)</li>");
 		    	                User created = storeFailedUser(municipality, sofdPerson, userId, kombitUuid, FailureReason.BAD_DATA_ON_PERSON);
+		    	                created.setFailureMessage(resultWrapper.message());
 		    	                createdUsers.add(created);
 		    	                break;
 		            		}
 		            		case PERMANENT_ERROR: {
 		            			log.warn(municipality.getName() + " : got a permanent error on creating " + userId);
 		    	                User created = storeFailedUser(municipality, sofdPerson, userId, kombitUuid, FailureReason.TECHNICAL_ERROR);
+		    	                created.setFailureMessage(resultWrapper.message());
 		    	                createdUsers.add(created);
 		    	                break;
 		            		}
@@ -977,9 +978,14 @@ public class NexusService {
 
     @Transactional
     public void inactivateEmployees(Municipality municipality) throws Exception {
-
 		log.info(municipality.getName() + " : running disable users");
 		
+        // fetch all employees from Nexus, to check current status
+        Employee[] employees = nexusStub.getEmployees(municipality);
+        if (employees == null) {
+        	return;
+        }
+        
 		// get everyone from Users table (the only one we will actually ever disable in Nexus)
         List<User> users = userService.getByMunicipality(municipality);
         Map<Long, List<User>> userMap = users.stream().filter(u -> u.getNexusId() > 0).collect(Collectors.groupingBy(User::getNexusId));
@@ -988,8 +994,23 @@ public class NexusService {
         List<Person> persons = sofdService.getPersons(municipality);
         Map<String, Person> personMap = persons.stream().collect(Collectors.toMap(Person::getUuid, Function.identity()));
 
-        // fetch all employees from Nexus, to check current status
-        Employee[] employees = nexusStub.getEmployees(municipality);
+        Set<String> filteredOus = null;
+        MunicipalitySettings municipalitySettings = municipalitySettingsService.findByCvr(municipality.getCvr());
+        if (municipalitySettings.isInactivationJobTagFilterEnabled() && StringUtils.hasText(municipalitySettings.getInactivationJobTagFilter())) {
+        	List<OrgUnit> ous = sofdService.getOrgUnits(municipality);
+        	filteredOus = ous.stream()
+        			.filter(ou ->
+        				ou.getTags() != null &&
+        				ou.getTags().stream()
+        					.map(t -> t.getTag())
+        					.collect(Collectors.toSet())
+        					.contains(municipalitySettings.getInactivationJobTagFilter())
+        			)
+        			.map(ou -> ou.getUuid())
+        			.collect(Collectors.toSet());
+        	
+        	log.info(municipality.getName() + " : filtering to " + filteredOus.size() + " ous with tag: " + municipalitySettings.getInactivationJobTagFilter());
+        }
         
         log.info(municipality.getName() + " : Found " + employees.length + " employes in Nexus");
         long activeInNexus = 0, matchingUsers = 0, matchingPersons = 0, matchingActiveUsers = 0;
@@ -1047,7 +1068,29 @@ public class NexusService {
         		}
         	}
         	
-        	matchingActiveUsers++;
+        	if (matchingActiveUser) {
+        		if (municipalitySettings.isInactivationJobTagFilterEnabled() && filteredOus != null && filteredOus.size() > 0) {
+        			boolean ouMatch = false;
+        			
+        			if (person.getAffiliations() != null) {
+        				for (Affiliation affiliation : person.getAffiliations()) {
+        					if (filteredOus.contains(affiliation.getCalculatedOrgUnitUuid())) {
+        						ouMatch = true;
+        						break;
+        					}
+        				}
+        			}
+
+        			if (!ouMatch) {
+        				log.info(municipality.getName() + " : disabled " + user.getUserId() + " due to being outside filtered set");
+        				matchingActiveUser = false;
+        			}
+        		}
+
+        		if (matchingActiveUser) {
+        			matchingActiveUsers++;
+        		}
+        	}
         	
         	// okay dokay - disable user
         	if (!matchingActiveUser) {
@@ -1091,6 +1134,9 @@ public class NexusService {
 
         // now fetch all employees in Nexus and filter for inactive employees (potential reactivations)
         Employee[] employees = nexusStub.getEmployees(municipality);
+        if (employees == null) {
+        	return;
+        }
         Set<Employee> inactiveEmployees = Arrays.asList(employees).stream().filter(e -> !e.isActive()).collect(Collectors.toSet());
 
         for (Employee employee : inactiveEmployees) {
@@ -1322,7 +1368,34 @@ public class NexusService {
 	        	changesEmployee = true;
 	        	employee.setPrimaryIdentifier(sofdUser.getUserId());
 	        }
-	
+
+	        String personFirstname = sanatizeName(changedPerson.getFirstname());
+	        String personLastname = sanatizeName(changedPerson.getSurname());
+	        if (StringUtils.hasText(changedPerson.getChosenName())) {
+	        	int idx = changedPerson.getChosenName().lastIndexOf(" ");
+	        	if (idx >= 0) {
+	        		String personFirstnameCandidate = sanatizeName(changedPerson.getChosenName().substring(0, idx));
+	        		String personLastnameCandidate = sanatizeName(changedPerson.getChosenName().substring(idx).trim());
+	        		if (StringUtils.hasText(personFirstname) && StringUtils.hasText(personLastname)) {
+	        			personFirstname = personFirstnameCandidate;
+	        			personLastname = personLastnameCandidate;
+	        		}
+	        	}
+	        }
+	        
+	        if (!StringUtils.hasText(personFirstname) || !StringUtils.hasText(personLastname)) {
+	        	log.warn(municipality.getName() + " : cannot update name for " + match.getUserId() + " because either firstname or surname is empty");
+	        }
+	        else if (!Objects.equals(employee.getFirstName(), personFirstname) || !Objects.equals(employee.getLastName(), personLastname)) {
+	        	log.info(municipality.getName() + " : updating name for " + employee.getId() + " from " + employee.getFirstName() + " " + employee.getLastName() + " to " + personFirstname + " " + personLastname);
+	        	
+	        	changesEmployee = true;
+	        	employee.setFirstName(personFirstname);
+	        	employee.setMiddleName(null);
+	        	employee.setLastName(personLastname);
+	        	employee.setFullName(personFirstname + " " + personLastname);
+	        }
+
 			if (!municipalitySettings.isDisableInitialsUpdate()) {
 				String initials = sofdUser.getUserId();
 				switch (municipality.getInitialsChoice()) {
@@ -1578,7 +1651,8 @@ public class NexusService {
 	        	switch (res) {
 	        		case FAILED_DELETE_FROM_USER_TABLE:
 		                log.warn(municipality.getName() + " : Failed to save employee configuration for employee with userId (deleting) " + sofdUser.getUserId() + " / " + match.getUserId());
-	        			userService.deleteByMunicipalityAndNexusId(municipality, employeeConfiguration.getId());
+		                // TODO: does not work, we get a Hibernate error, likely because other users are saved together with this user
+	        			//userService.deleteByMunicipalityAndNexusId(municipality, employeeConfiguration.getId());
 	        			
 	        			// this is a final state - we always return DELETED if something went wrong here
 	        			canSave = UPDATE_RESULT.DELETED;
@@ -1703,13 +1777,16 @@ public class NexusService {
             }
         }
 
+        Set<Long> shouldBeInOUIdsForLogging = new HashSet<>(shouldBeInOUIds);
+        shouldBeInOUIdsForLogging.removeAll(added);
         change.setAdded(new ArrayList<>(added));
         change.setRemoved(new ArrayList<>(removed));
 
         if (!change.getAdded().isEmpty() || !change.getRemoved().isEmpty()) {
         	log.info(municipality.getName() + " : updating organisation roles for " + user.getUserId() + " - adding ("
-        				+ String.join(", ", change.getAdded().stream().map(l -> Long.toString(l)).toList()) + ") and removing ("
-        				+ String.join(", ", change.getRemoved().stream().map(l -> Long.toString(l)).toList()) + ")");
+        				+ String.join(", ", change.getAdded().stream().map(l -> Long.toString(l)).toList()) + ") , removing ("
+        				+ String.join(", ", change.getRemoved().stream().map(l -> Long.toString(l)).toList()) + ") and keeping ("
+        				+ String.join(", ", shouldBeInOUIdsForLogging.stream().map(l -> Long.toString(l)).toList()) + ")");
 
             nexusStub.changeAssignedOus(change, user.getNexusId(), municipality);
 
@@ -1855,6 +1932,7 @@ public class NexusService {
 
 		// if user doesn't have FMK role MUNICIPALITY_WORKER_HANDLING_MEDICINE trust should be false
 		if (!Objects.equals(fmKRole, "MUNICIPALITY_WORKER_HANDLING_MEDICINE")) {
+			log.warn(municipality.getName() + " user " + userId + " does not have MUNICIPALITY_WORKER_HANDLING_MEDICINE as FMK role, so flagging trust as false");
 			trust = false;
 		}
 
@@ -1871,6 +1949,7 @@ public class NexusService {
 		}
 
 		if (update) {
+			log.info(municipality.getName() + " - setting trust to " + trust + " on " + userId);
 			nexusStub.setMunicipalityTrust(employeeId, municipality, trust);
 
 			return true;
@@ -2102,18 +2181,34 @@ public class NexusService {
     }
     
     private void copyFields(Employee to, Person person, SofdUser user, Municipality municipality, Affiliation primeAffiliation, OrgUnit primeAffiliationOrgUnit, MunicipalitySettings municipalitySettings) {
-        to.setFirstName(sanatizeName(person.getFirstname()));
+    	String sanatizedFirstname = sanatizeName(person.getFirstname());
+    	if (StringUtils.hasText(sanatizedFirstname)) {
+    		to.setFirstName(sanatizedFirstname);
+    	}
+        
+    	String sanatizedLastname = sanatizeName(person.getSurname());
+        if (StringUtils.hasText(sanatizedLastname)) {
+        	to.setLastName(sanatizedLastname);
+        }
+
+        if (StringUtils.hasText(sanatizedFirstname) && StringUtils.hasText(sanatizedLastname)) {
+        	to.setFullName(sanatizeName(person.getFirstname()) + " " + sanatizeName(person.getSurname()));
+        }
+
         to.setMiddleName(null);
-        to.setLastName(sanatizeName(person.getSurname()));
-        to.setFullName(sanatizeName(person.getFirstname()) + " " + sanatizeName(person.getSurname()));
         to.setPrimaryIdentifier(user.getUserId());
         
         switch (municipality.getInitialsChoice()) {
-            case FIRSTNAME :
+            case FIRSTNAME:
                 String firstname = person.getFirstname().split(" ")[0].split("-")[0].replaceAll("[^a-zA-Z]", "");
-                to.setInitials(firstname);
+                if (StringUtils.hasText(firstname)) {
+                	to.setInitials(firstname);
+                }
+                else {
+                    to.setInitials(user.getUserId());
+                }
                 break;
-            case GENERATE :
+            case GENERATE:
                 if (StringUtils.hasLength(person.getFirstname()) && StringUtils.hasLength(person.getSurname())) {
 
                     String shortFirstname = person.getFirstname().split(" ")[0].split("-")[0].replaceAll("[^a-zA-Z]", "");
@@ -2129,7 +2224,7 @@ public class NexusService {
                     to.setInitials(user.getUserId());
                 }
                 break;
-            case USERID :
+            case USERID:
                 to.setInitials(user.getUserId());
                 break;
         }
@@ -2289,6 +2384,9 @@ public class NexusService {
 
 		// read ALL users from Nexus
 		Employee[] employees = nexusStub.getEmployees(municipality);
+		if (employees == null) {
+			return;
+		}
 
 		// filter those that are temps (vikXXXX)
 		List<Employee> allSubstitutes = Arrays.asList(employees).stream().filter(e -> isSubstituteUserId(e.getPrimaryIdentifier())).collect(Collectors.toList());

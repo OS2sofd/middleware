@@ -31,7 +31,13 @@ public class UpdateEmployeesTask {
 			}
             
 			log.info("Updating employees for " + municipality.getName());
-			nexusService.updateEmployees(municipality);
+			
+			try {
+				nexusService.updateEmployees(municipality);
+			}
+			catch (Exception ex) {
+				log.error(municipality.getName() + " : Failed to update employees", ex);
+			}
 		}
 
 		log.info("Update employees task finished");

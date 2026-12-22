@@ -22,7 +22,7 @@ public class SyncNexusOrgUnitAssignmentsTask {
 	private MunicipalityService municipalityService;
 
 	// run every 15 minutes, 3 minutes 30 seconds past (static fuzz ;))
-	@Scheduled(cron = "30 3/15 * * * ?")
+	@Scheduled(cron = "30 0/15 * * * ?")
 	public void syncNexusOrgUnits() {
 		log.info("Starting sync Nexus orgUnit assignments");
 

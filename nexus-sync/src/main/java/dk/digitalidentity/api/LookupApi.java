@@ -2,8 +2,8 @@ package dk.digitalidentity.api;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import dk.digitalidentity.dao.model.Municipality;
@@ -25,9 +25,9 @@ public class LookupApi {
 	@Autowired
 	private MunicipalityService municipalityService;
 	
-	public record EmployeeDTO (long nexusId, boolean active, String nexusSyncStatus) { }
+	public record EmployeeDTO (long nexusId, boolean active, String identityId, String nexusSyncStatus) { }
 
-	@PutMapping("/api/lookup/{userId}/{cvr}")
+	@GetMapping("/api/lookup/{userId}/{cvr}")
 	public ResponseEntity<EmployeeDTO> resetUser(@PathVariable("userId") String userId, @PathVariable("cvr") String cvr) {
 		Municipality municipality = municipalityService.getByCvr(cvr);
 		if (municipality == null) {
@@ -42,12 +42,18 @@ public class LookupApi {
 		User user = userService.getByMunicipalityAndUserId(municipality, userId);
 		if (user != null) {
 			if (user.isFailedToCreate()) {
-				return ResponseEntity.ok(new EmployeeDTO(employee.getId(), employee.isActive(), "Fejlet synkronisering"));
+				return ResponseEntity.ok(new EmployeeDTO(employee.getId(), employee.isActive(), employee.getIdentityId(), "Fejlet synkronisering"));
 			}
 
-			return ResponseEntity.ok(new EmployeeDTO(employee.getId(), employee.isActive(), "Synkroniseret"));
+			return ResponseEntity.ok(new EmployeeDTO(employee.getId(), employee.isActive(), employee.getIdentityId(), "Synkroniseret"));
 		}
 
-		return ResponseEntity.ok(new EmployeeDTO(employee.getId(), employee.isActive(), "Findes ikke"));
+		if (municipality.isDisabled()) {
+			// when synchronization is disabled, the status in NexusSync does not matter
+			return ResponseEntity.ok(new EmployeeDTO(employee.getId(), employee.isActive(), employee.getIdentityId(), ""));
+		}
+		else {
+			return ResponseEntity.ok(new EmployeeDTO(employee.getId(), employee.isActive(), employee.getIdentityId(), "Findes ikke i NexusSync"));
+		}
 	}
 }

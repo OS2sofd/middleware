@@ -40,8 +40,12 @@
 											<td th:text="${user.sofdKombitUuid}"></td>
 											<td th:text="${user.ouName}"></td>
 											<td style="text-align: center;">
-												<em th:if="${user.failedToCreate == true}" style="color: red;" class="fa fa-fw fa-ban"><span style="display: none;" th:text="${user.failedToCreate}"></span></em>
-												<em th:if="${user.failedToCreate == false}" class="fa fa-fw fa-check"><span style="display: none;" th:text="${user.failedToCreate}"></span></em>
+												<em th:if="${user.failedToCreate == true}" style="color: red; cursor: pointer" class="fa fa-question-circle" data-togglecustom="popover" data-placement="left" th:attr="data-msg=${user.failureMessage}">
+													<span style="display: none;" th:text="${user.failedToCreate}"></span>													
+												</em>
+												<em th:if="${user.failedToCreate == false}" class="fa fa-fw fa-check">
+													<span style="display: none;" th:text="${user.failedToCreate}"></span>
+												</em>
 											</td>
 											<td><a href="#" onclick="return deleteUser(this);" th:id="${user.id}" style="color: black;"><em class="fa fa-fw fa-times"></em></a></td>
 										</tr>
@@ -55,6 +59,17 @@
 	    </div>
 	</div>
 
+	<style>
+		.json-popover { max-width: 500px; }          /* BS4 default is only 276px */
+		.json-popover .popover-body {
+		  white-space: pre-wrap;                      /* honours \n from stringify */
+		  font-family: SFMono-Regular, Consolas, monospace;
+		  font-size: 12px;
+		  max-height: 400px;
+		  overflow: auto;
+		}
+	</style>
+		
 	<div th:replace="fragments/footer :: scripts(datatables = true)"></div>
 	
 	<script th:inline="javascript">
@@ -93,7 +108,23 @@
 						"next" : "Næste"
 					}
 				}
-			});	
+			});
+			
+			$("[data-togglecustom=popover]").popover({
+				html: false,
+				container: 'body',
+				template: '<div class="popover json-popover" role="tooltip">' +
+				            '<div class="arrow"></div>' +
+				            '<h3 class="popover-header"></h3>' +
+				            '<div class="popover-body"></div></div>',
+				content: function () {
+					var data = $(this).data('msg');
+
+					return typeof data === 'object'
+					    ? JSON.stringify(data, null, 2)
+					    : String(data);
+				}
+			});
 		});
 		
 		function deleteUser(el) {

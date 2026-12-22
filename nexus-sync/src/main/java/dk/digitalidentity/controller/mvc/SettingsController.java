@@ -40,7 +40,8 @@ public class SettingsController {
 						DataFetchType professionalJobFetchFrom, String professionalJobDefault, UpdateType orgsUpdateType,
 						UpdateType authorisationCodeUpdateType, BasedOnRoleOrDefault sendToExchangeType, BasedOnRoleOrDefault useDefaultMedcomSenderType,
 						BasedOnRoleOrDefault trustType, NationalRole nationalRoleDefaultValue, UpdateType fmkRoleUpdateType,
-						DataFetchType fmkRoleFetchFrom, boolean clearCprOnLock, boolean inactivationJobEnabled, boolean setKmdIdentity) {}
+						DataFetchType fmkRoleFetchFrom, boolean clearCprOnLock, boolean inactivationJobEnabled, boolean setKmdIdentity,
+						boolean inactivationJobTagFilterEnabled, String inactivationJobTagFilter) {}
 
 	@GetMapping("/settings")
 	public String settings(Model model) {
@@ -65,7 +66,8 @@ public class SettingsController {
 				municipalitySettings.getProfessionalJobFetchFrom(), municipalitySettings.getProfessionalJobDefault(), municipalitySettings.getOrgsUpdateType(),
 				municipalitySettings.getAuthorisationCodeUpdateType(), municipalitySettings.getSendToExchangeType(), municipalitySettings.getUseDefaultMedcomSenderType(),
 				municipalitySettings.getTrustType(), municipalitySettings.getNationalRoleDefaultValue(), municipalitySettings.getFmkRoleUpdateType(),
-				municipalitySettings.getFmkRoleFetchFrom(), municipalitySettings.isClearCprOnLock(), municipality.isInactivationJobEnabled(), municipalitySettings.isSetKmdIdentity()));
+				municipalitySettings.getFmkRoleFetchFrom(), municipalitySettings.isClearCprOnLock(), municipality.isInactivationJobEnabled(), municipalitySettings.isSetKmdIdentity(),
+				municipalitySettings.isInactivationJobTagFilterEnabled(), municipalitySettings.getInactivationJobTagFilter()));
 
 		return "settings/settings";
 	}
@@ -115,6 +117,8 @@ public class SettingsController {
 		municipalitySettings.setFmkRoleFetchFrom(settingsForm.fmkRoleFetchFrom());
 		municipalitySettings.setClearCprOnLock(settingsForm.clearCprOnLock());
 		municipalitySettings.setSetKmdIdentity(settingsForm.setKmdIdentity());
+		municipalitySettings.setInactivationJobTagFilter(settingsForm.inactivationJobTagFilter());
+		municipalitySettings.setInactivationJobTagFilterEnabled(settingsForm.inactivationJobTagFilterEnabled());
 
 		municipalitySettingsService.save(municipalitySettings);
 		

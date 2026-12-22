@@ -179,19 +179,20 @@ public class NexusStub {
         return result;
     }
     
-    public String createEmployeeFromStsPrototype(Municipality municipality, String url, Employee prototype, Person person, String kombitUuid) {
-        String response = null;
-
+    public record CreateEmployeeFromStsProtoTypeResponse (boolean success, Long errorCode, String response) { }
+    public CreateEmployeeFromStsProtoTypeResponse createEmployeeFromStsPrototype(Municipality municipality, String url, Employee prototype, Person person, String kombitUuid) {
         try {
 	        WebClient client = webClientBuilderService.getNexusWebClient(municipality);
 
-	        response = client.post()
+	        String response = client.post()
 	                .uri(url)
 	                .contentType(MediaType.APPLICATION_JSON)
 	                .bodyValue(prototype)
 	                .retrieve()
 	                .bodyToMono(String.class)
 	                .block();
+	        
+	        return new CreateEmployeeFromStsProtoTypeResponse(true, null, response);
         }
         catch (WebClientResponseException ex) {
         	String body = ex.getResponseBodyAsString();
@@ -210,7 +211,7 @@ public class NexusStub {
         		log.warn(municipality.getName() + " : payload = " + payload);
         		
         		// 0 means exists already
-        		return "0";
+        		return new CreateEmployeeFromStsProtoTypeResponse(false, 0L, body);
         	}
         	else if (body != null && body.contains("ProfessionalServiceProfessionalInvalidState")) {
         		ObjectMapper mapper = new ObjectMapper();
@@ -226,7 +227,7 @@ public class NexusStub {
         		log.warn(municipality.getName() + " : payload = " + payload);
         		
         		// 1 means bad data
-        		return "1";
+        		return new CreateEmployeeFromStsProtoTypeResponse(false, 1L, body);
         	}
 
         	// I suspect that when FK Organisation does not work, it throws some empty HTTP 500, but this text is contained currently,
@@ -244,17 +245,20 @@ public class NexusStub {
     		catch (Exception exx) {
     			;
     		}
+    		
+    		// 1 means bad data
+    		return new CreateEmployeeFromStsProtoTypeResponse(false, 1L, body);
         }
         catch (WebClientRequestException ex) {
         	if (ex.contains(ReadTimeoutException.class)) {
         		log.warn("Timeout on creating user: " + ex.getMessage());
-        		return null;
+
+        		// 2 means timeout
+        		return new CreateEmployeeFromStsProtoTypeResponse(false, 2L, null);
         	}
         	
         	throw ex;
         }
-        
-        return response;
     }
     
     record ConflictDetails(long id) { }
@@ -262,7 +266,7 @@ public class NexusStub {
     record ConflictResponse(ConflictBrokenObject brokenObject) { }
 
     enum EmployeePrototypeStatus { OK, OTHER_WITH_SAME_CPR_EXISTS, TECHNICAL_ERROR, FAILED }
-    record EmployeeWrapper(Employee employee, EmployeePrototypeStatus status, long existingEmployeeId) { }
+    record EmployeeWrapper(Employee employee, EmployeePrototypeStatus status, String message, long existingEmployeeId) { }
     public EmployeeWrapper getEmployeePrototype(Municipality municipality, String uuid) throws JsonProcessingException {
     	try {
 	        WebClient client = webClientBuilderService.getNexusWebClient(municipality);
@@ -274,7 +278,7 @@ public class NexusStub {
 	                .bodyToMono(String.class)
 	                .block();
 	        
-	        return new EmployeeWrapper(mapper.readValue(response, Employee.class), EmployeePrototypeStatus.OK, 0);
+	        return new EmployeeWrapper(mapper.readValue(response, Employee.class), EmployeePrototypeStatus.OK, null, 0);
     	}
     	catch (WebClientResponseException ex) {
 			String body = ex.getResponseBodyAsString();
@@ -286,7 +290,7 @@ public class NexusStub {
     					log.warn(municipality.getName() + " : got ProfessionalWithStsSnNotFetched Nexus error on call to FK Organisation on " + uuid);
     					
     					// failed is a retry
-    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, 0);
+    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, body, 0);
     				}
     			}
 			}
@@ -299,7 +303,7 @@ public class NexusStub {
     				}
     				
     				if (body.contains("ProfessionalWithSameCprAlreadyExists")) {
-    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.OTHER_WITH_SAME_CPR_EXISTS, id);
+    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.OTHER_WITH_SAME_CPR_EXISTS, body, id);
     				}
     			}
     		}
@@ -309,31 +313,31 @@ public class NexusStub {
     					log.warn(municipality.getName() + " : got UnsupportedOperationException on creating " + uuid);
     					
     					// technical error is permanent
-    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.TECHNICAL_ERROR, 0);
+    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.TECHNICAL_ERROR, body, 0);
     				}
     				else if (body.contains("http://fk-organizations/")) {
     					log.warn(municipality.getName() + " : got internal Nexus timeout on call to FK Organisation on " + uuid);
     					
     					// failed is a retry
-    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, 0);    					
+    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, body, 0);    					
     				}
     				// some sort of internal null pointer exception - probably because of an error in FK Org lookup, so we will attempt retry
     				else if (body.contains("500 null")) {
     					log.warn(municipality.getName() + " : got NPE from Nexus - probably FK Org " + uuid);
     					
     					// failed is a retry
-    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, 0);    					
+    	    	        return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, body, 0);    					
     				}
     			}
     		}
 
     		log.error(municipality.getName() + " : Failed to fetch prototype for user with uuid " + uuid + ", HTTP " + ex.getRawStatusCode() + ", message=" + body, ex);
-    		return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, 0);
+    		return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, "Fik ikke svar fra KMD Nexus: HTTP = " + ex.getRawStatusCode(), 0);
     	}
     	catch (WebClientRequestException ex) {
     		if (ex.contains(ReadTimeoutException.class)) {
         		log.warn(municipality.getName() + " : timeout on getEmployeePrototype", ex);
-        		return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, 0);
+        		return new EmployeeWrapper(null, EmployeePrototypeStatus.FAILED, "Timeout i kald mod KMD Nexus", 0);
     		}
     		
     		throw ex;
@@ -502,17 +506,25 @@ public class NexusStub {
 		WebClient client = webClientBuilderService.getNexusWebClient(municipality);
         var url = new URI(municipality.getNexusBaseUrl() + "/professionals?query=%00");
         
-        var response = client.get()
-                .uri(url)
-                .retrieve()
-                .bodyToMono(String.class)
-                .block();
-
         try {
+            String response = client.get()
+                    .uri(url)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .block();
+
         	return mapper.readValue(response, Employee[].class);
         }
+        catch (WebClientRequestException ex) {
+        	if (ex.contains(ReadTimeoutException.class)) {
+        		log.warn(municipality.getName() + " : Timeout on getEmployees", ex);
+        	}
+        	else {
+        		log.error(municipality.getName() + " : failed to process getEmployees", ex);
+        	}
+        }
         catch (JsonProcessingException ex) {
-        	log.error("failed to process employees", ex);
+        	log.error(municipality.getName() + " : failed to process getEmployees", ex);
         }
         
         return null;
@@ -520,15 +532,15 @@ public class NexusStub {
 	
 	public Employee[] getEmployeesByUserId(Municipality municipality, String userId) throws URISyntaxException {
 		WebClient client = webClientBuilderService.getNexusWebClient(municipality);
-        var url = new URI(municipality.getNexusBaseUrl() + "/professionals?query=" + userId);
+        URI url = new URI(municipality.getNexusBaseUrl() + "/professionals?query=" + userId);
         
-        var response = client.get()
-                .uri(url)
-                .retrieve()
-                .bodyToMono(String.class)
-                .block();
-
         try {
+            String response = client.get()
+                    .uri(url)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .block();
+
         	return mapper.readValue(response, Employee[].class);
         }
         catch (JsonProcessingException ex) {
@@ -540,15 +552,15 @@ public class NexusStub {
     
 	public Employee getEmployeeByUuid(Municipality municipality, String kombitUuid, String userId) {
         WebClient client = webClientBuilderService.getNexusWebClient(municipality);
-        var url = municipality.getNexusBaseUrl() + "/professionals?query=" + kombitUuid;
+        String url = municipality.getNexusBaseUrl() + "/professionals?query=" + kombitUuid;
         
-        var response = client.get()
-                .uri(url)
-                .retrieve()
-                .bodyToMono(String.class)
-                .block();
-
         try {
+            String response = client.get()
+                    .uri(url)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .block();
+
         	Employee[] employees = mapper.readValue(response, Employee[].class);
         	
         	if (employees.length > 0) {
@@ -675,7 +687,10 @@ public class NexusStub {
 	public enum UpdateResult { OK, FAILED, FAILED_DELETE_FROM_USER_TABLE }
     public UpdateResult updateEmployeeConfiguration(EmployeeConfiguration employeeConfiguration, Municipality municipality) {
         WebClient client = webClientBuilderService.getNexusWebClient(municipality);
-        var url = municipality.getNexusBaseUrl() + "/professionals/configuration/" + employeeConfiguration.getId();
+        String url = municipality.getNexusBaseUrl() + "/professionals/configuration/" + employeeConfiguration.getId();
+        if (employeeConfiguration.updateHref().isPresent()) {
+        	url = employeeConfiguration.updateHref().get();
+        }
 
         try {
 	        client.put()
@@ -687,6 +702,16 @@ public class NexusStub {
                 .block();
 
 	        return UpdateResult.OK;
+        }
+        catch (WebClientRequestException ex) {
+        	if (ex.contains(ReadTimeoutException.class)) {
+        		log.warn("Timeout on updateEmployeeConfiguration", ex);
+        	}
+        	else {
+        		log.error("Error on updateEmployeeConfiguration", ex);
+        	}
+        	
+        	return UpdateResult.FAILED;
         }
         catch (WebClientResponseException ex) {
 			String body = ex.getResponseBodyAsString();
