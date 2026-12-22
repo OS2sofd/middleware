@@ -25,6 +25,7 @@ import dk.digitalidentity.dao.employment.Employment;
 import dk.digitalidentity.dao.municipality.Municipality;
 import dk.digitalidentity.integration.sofd.model.Affiliation;
 import dk.digitalidentity.integration.sofd.model.Manager;
+import dk.digitalidentity.integration.sofd.model.PayrollMappingEntry;
 import dk.digitalidentity.integration.sofd.model.OpusFilterRulesDTO;
 import dk.digitalidentity.integration.sofd.model.OrgUnit;
 import dk.digitalidentity.integration.sofd.model.OrgUnitTag;
@@ -45,7 +46,7 @@ public class SofdCoreService {
 	private static final String OPUS_USERTYPE = "OPUS";
 	private static final String INACTIVE_PERSON_PATCH_ERROR = "Attempting to patch an inactive person";
 	private static final String INACTIVE_PERSON_CREATE_ERROR = "Attempting to create an inactive person";
-	private static final JsonMapper jsonMapper = JsonMapper.builder().disable(SerializationFeature.FAIL_ON_EMPTY_BEANS).build();
+	static final JsonMapper jsonMapper = JsonMapper.builder().disable(SerializationFeature.FAIL_ON_EMPTY_BEANS).build();
 	private int errorCount = 0;
 
 	@Value("${sofd.core.pagesize:1000}")
@@ -62,34 +63,15 @@ public class SofdCoreService {
 		// (or the previous run) should not count towards aborting this one
 		errorCount = 0;
 
-		filterEmployments(employments, municipality);
+		OpusFilterRulesDTO rules = filterEmployments(employments, municipality);
 		
 		if (employments.size() == 0) {
 			return;
 		}
 
 		List<OrgUnit> orgUnits = this.getOrgUnits(municipality);
-		Map<String, OrgUnit> orgUnitMap = null;
-		if (municipality.isUseOuTags()) {
-			List<OrgUnit> filteredOUs = orgUnits.stream()
-					.filter(o -> !o.isDeleted() && Objects.equals(o.getMaster(), SOFD_MASTER))
-					.collect(Collectors.toList());
-			
-			orgUnitMap = new HashMap<String, OrgUnit>();
-			for (OrgUnit filteredOU : filteredOUs) {
-				OrgUnitTag tag = filteredOU.getTags().stream().filter(t -> t.getTag().equals(SOFD_OU_TAG_NAME)).findFirst().orElse(null);
-				if (tag != null) {
-					for (String losID : tag.getCustomValue().split(";")) {
-						orgUnitMap.put(losID, filteredOU);
-					}
-				}
-			}
-		}
-		else {
-			orgUnitMap = orgUnits.stream()
-				.filter(o -> !o.isDeleted() && Objects.equals(o.getMaster(), OPUS_MASTER))
-				.collect(Collectors.toMap(OrgUnit::getMasterId, Function.identity()));
-		}
+		Map<String, PayrollMappingEntry> payrollMapping = rules.isPayrollOrganisation() ? getPayrollMapping(municipality) : null;
+		Map<String, OrgUnit> orgUnitMap = buildOrgUnitMap(municipality, orgUnits, payrollMapping);
 		
 		log.info(municipality.getName() + " : Found " + orgUnits.size() + " orgunits");
 		
@@ -129,7 +111,7 @@ public class SofdCoreService {
 			// add/update affiliations
 			List<User> opusUsers = new ArrayList<>();
 			for (Employment employment : employmentsForCpr) {
-				OrgUnit orgUnit = orgUnitMap.get(employment.getLosId());
+				OrgUnit orgUnit = orgUnitFor(orgUnitMap, employment, person, payrollMapping != null);
 				if (orgUnit == null) {
 					log.warn(municipality.getName() + " : could not find OU with LosID " + employment.getLosId() + " for employee " + employment.getEmployeeId());
 					continue;
@@ -229,30 +211,11 @@ public class SofdCoreService {
 			return;
 		}
 
-		filterEmployments(employments, municipality);
+		OpusFilterRulesDTO rules = filterEmployments(employments, municipality);
 
 		List<OrgUnit> orgUnits = this.getOrgUnits(municipality);
-		Map<String, OrgUnit> orgUnitMap = null;
-		if (municipality.isUseOuTags()) {
-			List<OrgUnit> filteredOUs = orgUnits.stream()
-					.filter(o -> !o.isDeleted() && Objects.equals(o.getMaster(), SOFD_MASTER))
-					.collect(Collectors.toList());
-			
-			orgUnitMap = new HashMap<String, OrgUnit>();
-			for (OrgUnit filteredOU : filteredOUs) {
-				OrgUnitTag tag = filteredOU.getTags().stream().filter(t -> t.getTag().equals(SOFD_OU_TAG_NAME)).findFirst().orElse(null);
-				if (tag != null) {
-					for (String losID : tag.getCustomValue().split(";")) {
-						orgUnitMap.put(losID, filteredOU);
-					}
-				}
-			}
-		}
-		else {
-			orgUnitMap = orgUnits.stream()
-				.filter(o -> !o.isDeleted() && Objects.equals(o.getMaster(), OPUS_MASTER))
-				.collect(Collectors.toMap(OrgUnit::getMasterId, Function.identity()));
-		}
+		Map<String, PayrollMappingEntry> payrollMapping = rules.isPayrollOrganisation() ? getPayrollMapping(municipality) : null;
+		Map<String, OrgUnit> orgUnitMap = buildOrgUnitMap(municipality, orgUnits, payrollMapping);
 		
 		log.info(municipality.getName() + " : Found " + orgUnits.size() + " orgunits");
 		
@@ -292,7 +255,7 @@ public class SofdCoreService {
 			// add/update affiliations
 			List<User> opusUsers = new ArrayList<>();
 			for (Employment employment : employmentsForCpr) {
-				OrgUnit orgUnit = orgUnitMap.get(employment.getLosId());
+				OrgUnit orgUnit = orgUnitFor(orgUnitMap, employment, person, payrollMapping != null);
 				if (orgUnit == null) {
 					log.warn(municipality.getName() + " : could not find OU with LosID " + employment.getLosId() + " for employee " + employment.getEmployeeId());
 					continue;
@@ -341,7 +304,7 @@ public class SofdCoreService {
 				}
 
 				if (!employments.stream().anyMatch(e -> Objects.equals(e.getEmployeeId(), affiliation.getMasterId()))) {
-					if (affiliation.getStartDate() != null && affiliation.getStartDate().length() >= 10 && LocalDate.parse(affiliation.getStartDate().substring(0,  10)).isBefore(today)) {
+					if (affiliation.getStartDate() != null && affiliation.getStartDate().length() >= 10 && LocalDate.parse(affiliation.getStartDate().substring(0,  10)).isAfter(today)) {
 						affiliationsIterator.remove();
 						log.info(municipality.getName() + " : removing non-started affiliation on employeeId " + affiliation.getEmployeeId());
 					}
@@ -515,11 +478,21 @@ public class SofdCoreService {
 			}
 		}
 
+		Map<String, String> losIds = new HashMap<>();
+		for (Employment employment : employments) {
+			losIds.put(employment.getEmployeeId(), employment.getLosId());
+		}
+
 		List<Manager> managers = new ArrayList<>();
 		for (Person person : persons) {
 			// we need to check for person.getUuid() as we do not have a UUID on new persons, and thus cannot load their manager-state
 			if (StringUtils.hasText(person.getUuid()) && person.getAffiliations() != null) {
 				for (Affiliation affiliation : person.getAffiliations()) {
+					// the manager flag is only set on affiliations from OPUS, and affiliations from other masters can lack a startDate
+					if (!Objects.equals(affiliation.getMaster(), OPUS_MASTER) || affiliation.getStartDate() == null) {
+						continue;
+					}
+
 					LocalDate startDate = LocalDate.parse(affiliation.getStartDate());
 					if (startDate.isAfter(today)) {
 						continue;
@@ -537,6 +510,17 @@ public class SofdCoreService {
 						Manager manager = new Manager();
 						manager.setManagerUuid(person.getUuid());
 						manager.setOrgunitUuid(affiliation.getOrgUnitUuid());
+
+						if (payrollMapping != null) {
+							// the manager is sent for the payroll orgunit, and SOFD places it on the orgunit that one is mapped to
+							PayrollMappingEntry entry = payrollMapping.get(losIds.get(affiliation.getMasterId()));
+							if (entry == null) {
+								continue;
+							}
+
+							manager.setOrgunitUuid(entry.getPayrollOrgUnitUuid());
+							manager.setEmployeeId(affiliation.getMasterId());
+						}
 						
 						managers.add(manager);
 					}
@@ -552,7 +536,93 @@ public class SofdCoreService {
 		}
 	}
 
-	private void filterEmployments(List<Employment> employments, Municipality municipality) throws Exception {
+	/**
+	 * The orgunit that the employments of each LOS id are placed in. With a payroll organisation in SOFD, that is
+	 * decided by SOFD, and without one the orgunits are found by their tag or by being the LOS unit itself.
+	 */
+	Map<String, OrgUnit> buildOrgUnitMap(Municipality municipality, List<OrgUnit> orgUnits, Map<String, PayrollMappingEntry> payrollMapping) {
+		Map<String, OrgUnit> orgUnitMap = null;
+
+		if (payrollMapping != null) {
+			orgUnitMap = new HashMap<String, OrgUnit>();
+			for (PayrollMappingEntry entry : payrollMapping.values()) {
+				if (entry.getOrgUnitUuid() != null) {
+					OrgUnit orgUnit = new OrgUnit();
+					orgUnit.setUuid(entry.getOrgUnitUuid());
+					orgUnitMap.put(entry.getMasterId(), orgUnit);
+				}
+			}
+
+			return orgUnitMap;
+		}
+
+		if (municipality.isUseOuTags()) {
+			List<OrgUnit> filteredOUs = orgUnits.stream()
+					.filter(o -> !o.isDeleted() && Objects.equals(o.getMaster(), SOFD_MASTER))
+					.collect(Collectors.toList());
+			
+			orgUnitMap = new HashMap<String, OrgUnit>();
+			for (OrgUnit filteredOU : filteredOUs) {
+				OrgUnitTag tag = filteredOU.getTags().stream().filter(t -> t.getTag().equals(SOFD_OU_TAG_NAME)).findFirst().orElse(null);
+				if (tag != null) {
+					for (String losID : tag.getCustomValue().split(";")) {
+						orgUnitMap.put(losID, filteredOU);
+					}
+				}
+			}
+		}
+		else {
+			orgUnitMap = orgUnits.stream()
+				.filter(o -> !o.isDeleted() && Objects.equals(o.getMaster(), OPUS_MASTER))
+				.collect(Collectors.toMap(OrgUnit::getMasterId, Function.identity()));
+		}
+
+		return orgUnitMap;
+	}
+
+	// With a payroll organisation in SOFD, an employment that SOFD has no orgunit for stays in the orgunit it is
+	// already in, and the rest of it is updated as usual. A new employment is left out until SOFD has an orgunit
+	OrgUnit orgUnitFor(Map<String, OrgUnit> orgUnitMap, Employment employment, Person person, boolean payrollOrganisation) {
+		OrgUnit orgUnit = orgUnitMap.get(employment.getLosId());
+		if (orgUnit != null || !payrollOrganisation) {
+			return orgUnit;
+		}
+
+		Affiliation existing = person.getAffiliations().stream()
+			.filter(a -> Objects.equals(a.getMaster(), OPUS_MASTER) && Objects.equals(a.getMasterId(), employment.getEmployeeId()))
+			.findFirst()
+			.orElse(null);
+
+		if (existing == null || existing.getOrgUnitUuid() == null) {
+			return null;
+		}
+
+		orgUnit = new OrgUnit();
+		orgUnit.setUuid(existing.getOrgUnitUuid());
+
+		return orgUnit;
+	}
+
+	/**
+	 * The orgunits in the payroll organisation in SOFD by LOS id. A failed call throws, as a run without the mapping
+	 * would treat every employment as being without an orgunit.
+	 */
+	public Map<String, PayrollMappingEntry> getPayrollMapping(Municipality municipality) throws Exception {
+        String response = restClientService.getSofdRestClient(municipality)
+    		.get()
+    		.uri("/payrollorganisation/mapping")
+            .retrieve()
+            .body(String.class);
+
+        Map<String, PayrollMappingEntry> result = new HashMap<>();
+        for (PayrollMappingEntry entry : jsonMapper.readValue(response, PayrollMappingEntry[].class)) {
+        	result.put(entry.getMasterId(), entry);
+        }
+
+        return result;
+	}
+
+	private OpusFilterRulesDTO filterEmployments(List<Employment> employments, Municipality municipality) throws Exception {
 		OpusFilterRulesDTO rules = this.getSettings(municipality);
 
 		if (rules.isEnabled()) {
@@ -580,6 +650,8 @@ public class SofdCoreService {
 				}
 			}
 		}
+
+		return rules;
 	}
 
 	// takes an Employment object, and copies relevant fields to Affiliation, returning true if any fields where updated

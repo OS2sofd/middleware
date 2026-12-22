@@ -906,11 +906,17 @@ public class MedarbejderService {
 		employment.setManager(fullEmployment.manager());
 		employment.setPayGrade(fullEmployment.payGrade());
 		employment.setPositionId(fullEmployment.positionId());
-		employment.setPositionName(fullEmployment.positionName());
 		employment.setStartDate(fullEmployment.startDate());
 		employment.setStopDate(fullEmployment.stopDate());
 		employment.setSurname(fullEmployment.surname());
 		employment.setUserId(fullEmployment.userId());
+		
+		if (municipality.isCapitalizePosition()) {
+			employment.setPositionName(StringUtils.capitalize(fullEmployment.positionName()));
+		}
+		else {
+			employment.setPositionName(fullEmployment.positionName());
+		}
 		
 		// if workHours is >= 100, it is likely in percentage, and then we normalize
 		if (fullEmployment.WorkingHoursDenominator() != null && fullEmployment.workingHoursNumerator() != null && fullEmployment.WorkingHoursDenominator() >= 100) {

@@ -66,5 +66,8 @@ public class Municipality {
     
     @Column
     private boolean useOuTags;
+    
+    @Column
+    private boolean capitalizePosition;
 
 }

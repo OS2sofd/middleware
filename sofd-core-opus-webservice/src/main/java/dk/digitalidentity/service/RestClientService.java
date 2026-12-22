@@ -11,8 +11,11 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.io.HttpClientConnectionManager;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
 import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
+import org.apache.hc.client5.http.ssl.TrustSelfSignedStrategy;
 import org.apache.hc.core5.ssl.SSLContextBuilder;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
@@ -30,6 +33,9 @@ import lombok.SneakyThrows;
 public class RestClientService {
 	private final OpusConfiguration opusConfiguration;
 
+	@Value("${sofd.core.trustSelfSigned:false}")
+	private boolean trustSelfSigned;
+
 	private Map<String, RestClient> opusRestClientMap = new HashMap<>();
 	private Map<String, RestClient> sofdRestClientMap = new HashMap<>();
 
@@ -40,8 +46,7 @@ public class RestClientService {
 			return restClient;
 		}
 
-		CloseableHttpClient httpClient = HttpClients.custom()
-		    .build();
+		CloseableHttpClient httpClient = trustSelfSigned ? trustingHttpClient() : HttpClients.custom().build();
 
 	    HttpComponentsClientHttpRequestFactory requestFactory = new HttpComponentsClientHttpRequestFactory(httpClient);
 
@@ -60,6 +65,24 @@ public class RestClientService {
 	    return restClient;
 	}
 	
+	// only for running against an OS2sofd on the developer's own machine, where the certificate is self-signed
+	@SneakyThrows
+	private CloseableHttpClient trustingHttpClient() {
+		SSLContext sslContext = SSLContextBuilder
+			.create()
+			.loadTrustMaterial(null, new TrustSelfSignedStrategy())
+			.build();
+
+		HttpClientConnectionManager connectionManager = PoolingHttpClientConnectionManagerBuilder
+			.create()
+			.setTlsSocketStrategy(new DefaultClientTlsStrategy(sslContext, NoopHostnameVerifier.INSTANCE))
+			.build();
+
+		return HttpClients.custom()
+			.setConnectionManager(connectionManager)
+			.build();
+	}
+
 	@SneakyThrows
 	public RestClient getOpusRestClient(Municipality municipality) {
 		RestClient restClient = opusRestClientMap.get(municipality.getCvr());

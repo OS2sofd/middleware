@@ -11,5 +11,5 @@ import lombok.Setter;
 @Setter
 @ConfigurationProperties(prefix = "opus")
 public class OpusConfiguration {
-	public String opusUrl = "https://opus-api-prod.prod01.apimanagement.eu10.hana.ondemand.com/lpe/employee-info";
+	private String opusUrl = "https://opus.integration.kmd.dk/lpe/employee-info";
 }
